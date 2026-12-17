@@ -1,0 +1,131 @@
+name: invoice_extraction
+model:
+  provider: fake
+  name: fake-1
+  temperature: 0.0
+  max_tokens: 512
+repeats: 5
+
+system: You extract structured data from business documents.
+
+prompt: |
+  Extract the invoice fields listed below from the document.
+  Return only JSON, with no prose, no explanation and no code fence.
+
+  Fields: invoice_number, date, vendor, net_amount, vat, total, currency
+
+  Rules:
+  - Amounts are numbers, not strings. No thousands separators.
+  - date is ISO 8601 (YYYY-MM-DD).
+  - currency is a three-letter ISO code.
+  - Omit a field entirely if it does not appear in the document.
+
+  Examples:
+  Document: "Invoice Number: X-1 / Total: 2,400.00 / Currency: EUR"
+  Output: {"invoice_number": "X-1", "total": 2400.0, "currency": "EUR"}
+
+  Document:
+  {{ invoice_text }}
+
+cases:
+  - id: clean_invoice_de
+    vars:
+      invoice_text: |
+        Nordwind Energietechnik GmbH
+        Invoice Number: INV-2026-0042
+        Date: 2026-03-11
+        Vendor: Nordwind Energietechnik GmbH
+        Net Amount: 1000.00
+        VAT: 190.00
+        Total: 1190.00
+        Currency: EUR
+    assertions:
+      - type: json_valid
+      - type: json_schema
+        schema:
+          type: object
+          required: [invoice_number, date, vendor, total]
+          properties:
+            invoice_number: { type: string }
+            date: { type: string, pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
+            vendor: { type: string }
+            net_amount: { type: number }
+            vat: { type: number }
+            total: { type: number }
+            currency: { type: string, minLength: 3, maxLength: 3 }
+      - type: json_path_equals
+        path: total
+        value: 1190.0
+      - type: json_path_equals
+        path: invoice_number
+        value: INV-2026-0042
+      - type: not_contains
+        text: "Here is"
+      - type: latency_under
+        seconds: 15
+
+  - id: missing_vat_line
+    vars:
+      invoice_text: |
+        Solarpark Service UG
+        Invoice Number: 2026-114
+        Date: 2026-01-07
+        Vendor: Solarpark Service UG
+        Net Amount: 480.00
+        Total: 480.00
+        Currency: EUR
+    assertions:
+      - type: json_valid
+      - type: json_path_present
+        path: total
+      - type: json_path_equals
+        path: total
+        value: 480.0
+      - type: json_schema
+        schema:
+          type: object
+          required: [invoice_number, total]
+          # vat must be absent rather than null or invented
+          not:
+            required: [vat]
+
+  - id: amount_with_separator
+    vars:
+      invoice_text: |
+        Hansa Netzbau AG
+        Invoice Number: HN-99213
+        Date: 2026-05-30
+        Vendor: Hansa Netzbau AG
+        Net Amount: 12,500.00
+        VAT: 2,375.00
+        Total: 14,875.00
+        Currency: EUR
+    assertions:
+      - type: json_valid
+      - type: json_path_equals
+        path: total
+        value: 14875.0
+      - type: json_schema
+        schema:
+          type: object
+          properties:
+            total: { type: number }
+
+  - id: currency_present
+    vars:
+      invoice_text: |
+        Baltic Wind Partners
+        Invoice Number: BWP-7
+        Date: 2026-02-02
+        Vendor: Baltic Wind Partners
+        Net Amount: 250.00
+        VAT: 47.50
+        Total: 297.50
+        Currency: EUR
+    assertions:
+      - type: json_valid
+      - type: json_path_in
+        path: currency
+        options: [EUR, USD, CHF, GBP]
+      - type: length_under
+        chars: 800

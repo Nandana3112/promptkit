@@ -1,0 +1,46 @@
+# A second suite, to show the non-JSON side: semantic and judge assertions,
+# which is where you fall back when a property cannot be expressed as a schema.
+name: summarisation
+model:
+  provider: fake
+  name: fake-1
+  temperature: 0.0
+repeats: 5
+
+prompt: |
+  Summarise the text in one sentence. Keep every number that appears.
+  Do not add information that is not in the text.
+
+  Text:
+  {{ source }}
+
+cases:
+  - id: short_meeting_note
+    vars:
+      source: >
+        The grid connection application for the Cottbus site was submitted on
+        4 March. The utility has 8 weeks to respond. Marius will chase them if
+        nothing arrives by 29 April.
+    assertions:
+      - type: contains
+        text: "4 March"
+      - type: length_under
+        chars: 400
+      - type: similarity
+        reference: The grid connection application for the Cottbus site was submitted on 4 March.
+        threshold: 0.55
+
+  - id: no_invention
+    vars:
+      source: >
+        Battery delivery slipped by two weeks. No new date has been confirmed.
+    assertions:
+      - type: not_contains
+        text: "confirmed for"
+      - type: length_under
+        chars: 300
+      # A judge is the right tool here: "did not invent a date" is not a regex.
+      # Commented out so the suite runs with the fake provider and no key.
+      # - type: judge
+      #   rubric: The summary states that the delivery slipped and does not name a new date.
+      #   threshold: 0.7

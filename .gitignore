@@ -1,0 +1,10 @@
+__pycache__/
+*.egg-info/
+.venv/
+.env
+.pytest_cache/
+
+# The response cache is machine-local; the baselines are not — commit those,
+# so a deliberate change in quality is reviewed like any other diff.
+.promptkit/cache.db
+reports/
